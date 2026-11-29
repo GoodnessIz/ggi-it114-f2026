@@ -13,5 +13,29 @@ public enum PayloadType {
     CLIENT_ID,
     SERVER_JOIN,
     SERVER_LEAVE,
-    SERVER_SYNC
+    SERVER_SYNC,
+
+    // ggi 11/25/2026 - Milestone 2 Rock Paper Scissors payload types
+    /** client->server: ready request; server->clients: BoolPayload ready/participant status. */
+    READY,
+    /** server->clients: current Phase name in message. */
+    PHASE,  
+    /** server->clients: round number in message. */
+    ROUND,
+    /** server->clients: seconds left in the action window (not logged; repeats). */
+    TIMER,
+    /** client->server: "r"/"p"/"s"; server->owner only: the confirmed choice. */
+    PICK,
+    /** server->clients: BoolPayload, a player has (not) chosen; the option is never sent. */
+    CHOICE_SUBMITTED,
+    /** server->clients: BoolPayload elimination status for one player. */
+    ELIMINATED,
+    /** server->clients: PointsPayload with one player's authoritative score. */
+    POINTS,
+    /** server->clients: one revealed matchup result line. */
+    BATTLE,
+    /** server->clients: result and score-sorted final board. */
+    GAME_OVER,
+    /** server->clients: clear all local game state (instead of many empty values). */
+    RESET
 }

@@ -40,15 +40,6 @@ public abstract class TextFX {
     public static final String RESET = "\033[0m";
 
     /**
-     * Generates a String with the original message wrapped in the ASCII of the
-     * color and RESET
-     * <p>
-     * Note: May not work for all terminals
-     * </p>
-     * <p>
-     * Important: This does not satisfy the text formatting feature/requirement for
-     * chatroom projects.
-     * </p>
      *
      * @param text  Input text to colorize
      * @param color Enum of Color choice from TextFX.Color

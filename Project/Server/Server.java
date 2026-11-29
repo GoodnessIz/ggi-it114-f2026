@@ -5,9 +5,11 @@ import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 /** Accepts connections and selects the recipients of each message. */
 public class Server {
@@ -17,6 +19,8 @@ public class Server {
     private volatile boolean isRunning = true;
     private volatile ServerSocket listener;
     private long nextClientId = 1;
+    // ggi 11/25/2026 - Milestone 2: game rules/state live in GameServer; Server keeps connections
+    private final GameServer gameServer = new GameServer(this);
 
     /** Register resource cleanup for JVM shutdown. */
     public Server() {
@@ -44,6 +48,7 @@ public class Server {
     /** Stop acceptance and close current connections without holding the registry lock. */
     private void shutdown() {
         isRunning = false;
+        gameServer.shutdown();
         try {
             if (listener != null) {
                 listener.close();
@@ -78,6 +83,8 @@ public class Server {
         }
         connectedClients.put(client.getClientId(), client);
         sendServerJoin(client);
+        // ggi 11/25/2026 - send the joiner the current permitted game state
+        gameServer.syncGameState(client);
     }
 
     /**
@@ -232,6 +239,8 @@ public class Server {
             ServerThread departed = disconnectedBuffer.remove(0);
             System.out.println("Removed " + departed.getDisplayName());
             sendLeaveNotice(departed);
+            // ggi 11/25/2026 - also remove the departed client from game participation
+            gameServer.onClientRemoved(departed);
         }
     }
 
@@ -244,6 +253,65 @@ public class Server {
      */
     private void sendLeaveNotice(ServerThread departed) {
         sendPass(recipient -> recipient.sendLeaveNotice(departed.getUser()));
+    }
+
+    // ------------------------------------------------------------------
+    // ggi 11/25/2026 - Milestone 2: game access and recipient selection
+    // ------------------------------------------------------------------
+
+    /**
+     * Gives ServerThread process methods access to the game handlers.
+     *
+     * @return this server's game session owner
+     */
+    protected GameServer getGameServer() {
+        return gameServer;
+    }
+
+    /** @return the number of registered connections */
+    protected int getConnectedCount() {
+        return connectedClients.size();
+    }
+
+    /** @return a snapshot of registered connections ordered by client ID */
+    protected List<ServerThread> getConnectedClients() {
+        List<ServerThread> clients = new ArrayList<>(connectedClients.values());
+        clients.sort(Comparator.comparingLong(ServerThread::getClientId));
+        return clients;
+    }
+
+    /**
+     * Broadcast: runs one ServerThread send method for every connected client.
+     * Failed connections are removed through the normal cleanup path.
+     *
+     * @param sendAction the send*() call to make on each recipient
+     */
+    protected synchronized void broadcast(Function<ServerThread, Boolean> sendAction) {
+        sendOrDisconnect(sendAction);
+    }
+
+    /**
+     * Multicast: runs a send method only for the connected clients the filter selects.
+     *
+     * @param filter     chooses the recipients
+     * @param sendAction the send*() call to make on each selected recipient
+     */
+    protected synchronized void multicast(Predicate<ServerThread> filter, Function<ServerThread, Boolean> sendAction) {
+        sendOrDisconnect(recipient -> !filter.test(recipient) || sendAction.apply(recipient));
+    }
+
+    /**
+     * Unicast: runs a send method for one client, such as a private pick
+     * confirmation or a rejection reason.
+     *
+     * @param recipient  the only client that receives the data
+     * @param sendAction the send*() call to make on that recipient
+     */
+    protected synchronized void unicast(ServerThread recipient, Function<ServerThread, Boolean> sendAction) {
+        if (!sendAction.apply(recipient)) {
+            removeClient(recipient);
+            processDisconnectedBuffer();
+        }
     }
 
     /** Validate the optional port argument and start the server. */

@@ -163,6 +163,10 @@ public class ServerThread extends Thread {
             info("Ignoring an invalid payload");
             return;
         }
+        // ggi 11/25/2026 - log each received payload before routing (timer ticks excluded)
+        if (Constants.LOG_PAYLOADS && payload.getPayloadType() != PayloadType.TIMER) {
+            info("Received " + payload);
+        }
         switch (payload.getPayloadType()) {
             case CLIENT_CONNECT:
                 processClientConnect((ConnectionPayload) payload);
@@ -178,6 +182,12 @@ public class ServerThread extends Thread {
                 break;
             case DISCONNECT:
                 processDisconnect();
+                break;
+            case READY:
+                processReady();
+                break;
+            case PICK:
+                processPick(payload);
                 break;
             default:
                 info("Unsupported client message: " + payload.getPayloadType());
@@ -229,6 +239,31 @@ public class ServerThread extends Thread {
      */
     private void processDisconnect() {
         server.handleDisconnect(this);
+    }
+
+    // ggi 11/25/2026 - Milestone 2 game request routing
+
+    /**
+     * Called by processPayload() for a READY request.
+     * Passes this connection to GameServer.handleReady(); the game validates it.
+     */
+    private void processReady() {
+        if (isRegistered()) {
+            server.getGameServer().handleReady(this);
+        }
+    }
+
+    /**
+     * Called by processPayload() for a PICK request.
+     * Extracts the option text and passes it to GameServer.handlePick(), which
+     * performs the authoritative validation.
+     *
+     * @param payload the client's pick request; its message holds r, p, or s
+     */
+    private void processPick(Payload payload) {
+        if (isRegistered()) {
+            server.getGameServer().handlePick(this, payload.getMessage());
+        }
     }
 
     /**
@@ -293,6 +328,138 @@ public class ServerThread extends Thread {
         Payload payload = new Payload();
         payload.setPayloadType(PayloadType.SERVER_LEAVE);
         payload.setClientId(user.getClientId());
+        return sendToClient(payload);
+    }
+
+    // ------------------------------------------------------------------
+    // ggi 11/25/2026 - Milestone 2 game send methods.
+    // GameServer passes ordinary values; only these methods build payloads.
+    // ------------------------------------------------------------------
+
+    /**
+     * Sends one player's ready/participant status.
+     *
+     * @param clientId the player described
+     * @param ready    true when ready or participating
+     * @return true if the local write completed
+     */
+    protected boolean sendReady(long clientId, boolean ready) {
+        return sendToClient(new BoolPayload(PayloadType.READY, clientId, ready));
+    }
+
+    /**
+     * Sends the current game phase.
+     *
+     * @param phase the authoritative phase
+     * @return true if the local write completed
+     */
+    protected boolean sendPhase(Phase phase) {
+        return sendText(PayloadType.PHASE, phase.name());
+    }
+
+    /**
+     * Sends the round number that just started (or is in progress for a late joiner).
+     *
+     * @param round the round number
+     * @return true if the local write completed
+     */
+    protected boolean sendRound(int round) {
+        return sendText(PayloadType.ROUND, String.valueOf(round));
+    }
+
+    /**
+     * Sends the seconds left in the ready check or action window.
+     *
+     * @param seconds seconds remaining
+     * @return true if the local write completed
+     */
+    protected boolean sendTimer(int seconds) {
+        return sendText(PayloadType.TIMER, String.valueOf(seconds));
+    }
+
+    /**
+     * Unicast to the picking player only: confirms their own secret choice.
+     *
+     * @param choice r, p, or s
+     * @return true if the local write completed
+     */
+    protected boolean sendPick(String choice) {
+        Payload payload = new Payload();
+        payload.setPayloadType(PayloadType.PICK);
+        payload.setClientId(getClientId());
+        payload.setMessage(choice);
+        return sendToClient(payload);
+    }
+
+    /**
+     * Sends whether a player has chosen this round; the option itself is never included.
+     *
+     * @param clientId the player described
+     * @param chosen   true once that player locked in a choice
+     * @return true if the local write completed
+     */
+    protected boolean sendChoiceSubmitted(long clientId, boolean chosen) {
+        return sendToClient(new BoolPayload(PayloadType.CHOICE_SUBMITTED, clientId, chosen));
+    }
+
+    /**
+     * Sends a player's elimination status.
+     *
+     * @param clientId   the player described
+     * @param eliminated the new status
+     * @return true if the local write completed
+     */
+    protected boolean sendEliminated(long clientId, boolean eliminated) {
+        return sendToClient(new BoolPayload(PayloadType.ELIMINATED, clientId, eliminated));
+    }
+
+    /**
+     * Sends a player's authoritative total score.
+     *
+     * @param clientId the player whose score changed
+     * @param points   the new total
+     * @return true if the local write completed
+     */
+    protected boolean sendPoints(long clientId, int points) {
+        return sendToClient(new PointsPayload(clientId, points));
+    }
+
+    /**
+     * Sends one revealed matchup or missed-pick result line.
+     *
+     * @param line display text prepared by GameServer
+     * @return true if the local write completed
+     */
+    protected boolean sendBattle(String line) {
+        return sendText(PayloadType.BATTLE, line);
+    }
+
+    /**
+     * Sends the session result and score-sorted final board.
+     *
+     * @param board display text prepared by GameServer
+     * @return true if the local write completed
+     */
+    protected boolean sendGameOver(String board) {
+        return sendText(PayloadType.GAME_OVER, board);
+    }
+
+    /**
+     * Tells the client to clear all local game state in one message.
+     *
+     * @return true if the local write completed
+     */
+    protected boolean sendReset() {
+        Payload payload = new Payload();
+        payload.setPayloadType(PayloadType.RESET);
+        return sendToClient(payload);
+    }
+
+    /** Builds a base Payload whose message carries simple text data. */
+    private boolean sendText(PayloadType type, String text) {
+        Payload payload = new Payload();
+        payload.setPayloadType(type);
+        payload.setMessage(text);
         return sendToClient(payload);
     }
 
