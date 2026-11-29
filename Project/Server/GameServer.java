@@ -473,7 +473,7 @@ public class GameServer {
         return !active.isEmpty() && active.stream().allMatch(p -> p.getUser().hasChosen());
     }
 
-    /** Updates the authoritative phase and broadcasts it. */
+    /** Updates the phase and broadcasts it. */
     private void changePhase(Phase next) {
         phase = next;
         server.broadcast(recipient -> recipient.sendPhase(next));
@@ -505,7 +505,7 @@ public class GameServer {
         }
     }
 
-    /** Sends a failed request's reason only to its sender. */
+
     private void reject(ServerThread sender, String reason) {
         log("Rejected " + sender.getDisplayName() + ": " + reason);
         server.unicast(sender, recipient -> recipient.sendMessage(Constants.DEFAULT_CLIENT_ID, "[Game] " + reason));
@@ -520,7 +520,7 @@ public class GameServer {
         System.out.println("[GameServer] " + text);
     }
 
-    /** Runs a task on the timer thread under the game lock unless the session has changed since. */
+
     private void schedule(int delaySeconds, Runnable task) {
         if (scheduler.isShutdown()) {
             return; // server is shutting down; no more game steps
