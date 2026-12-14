@@ -37,5 +37,15 @@ public enum PayloadType {
     /** server->clients: result and score-sorted final board. */
     GAME_OVER,
     /** server->clients: clear all local game state (instead of many empty values). */
-    RESET
+    RESET,
+
+    // ggi 12/08/2026 - Milestone 3 UI, away/spectator and project-addition payload types
+    /** client->server: BoolPayload requesting away (true) or back (false); server->clients: the accepted status. */
+    AWAY,
+    /** server->clients: payload clientId is the session creator (the first ready-check caller), or -1 for none. */
+    CREATOR,
+    /** client->server: BoolPayload setting change request; server->clients: the accepted value. Setting name is in the message. */
+    SETTING,
+    /** server->owner only: option this player may not pick this round because of the cooldown ("" = none). */
+    COOLDOWN
 }

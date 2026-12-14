@@ -189,6 +189,12 @@ public class ServerThread extends Thread {
             case PICK:
                 processPick(payload);
                 break;
+            case AWAY:
+                processAway((BoolPayload) payload);
+                break;
+            case SETTING:
+                processSetting((BoolPayload) payload);
+                break;
             default:
                 info("Unsupported client message: " + payload.getPayloadType());
                 break;
@@ -263,6 +269,32 @@ public class ServerThread extends Thread {
     private void processPick(Payload payload) {
         if (isRegistered()) {
             server.getGameServer().handlePick(this, payload.getMessage());
+        }
+    }
+
+    // ggi 12/08/2026 - Milestone 3 request routing: away status and creator-only settings
+
+    /**
+     * Called by processPayload() for AWAY. Passes the requested status to GameServer.handleAway();
+     * the identity used is this connection's, never an ID taken from the payload.
+     *
+     * @param payload carries true (go away) or false (come back)
+     */
+    private void processAway(BoolPayload payload) {
+        if (isRegistered()) {
+            server.getGameServer().handleAway(this, payload.isValue());
+        }
+    }
+
+    /**
+     * Called by processPayload() for SETTING. GameServer.handleSetting() decides whether this
+     * connection is the session creator and whether the setting may change now.
+     *
+     * @param payload the setting name (message) and requested value
+     */
+    private void processSetting(BoolPayload payload) {
+        if (isRegistered()) {
+            server.getGameServer().handleSetting(this, payload.getMessage(), payload.isValue());
         }
     }
 
@@ -453,6 +485,53 @@ public class ServerThread extends Thread {
         Payload payload = new Payload();
         payload.setPayloadType(PayloadType.RESET);
         return sendToClient(payload);
+    }
+
+    // ggi 12/08/2026 - Milestone 3 send methods
+
+    /**
+     * Sends a user's away status (shown as a grayed roster row and a Game Events line).
+     *
+     * @param clientId the user described
+     * @param away     true while away
+     * @return true if the local write completed
+     */
+    protected boolean sendAway(long clientId, boolean away) {
+        return sendToClient(new BoolPayload(PayloadType.AWAY, clientId, away));
+    }
+
+    /**
+     * Sends who the session creator is.
+     *
+     * @param creatorId the creator's client ID, or DEFAULT_CLIENT_ID for none
+     * @return true if the local write completed
+     */
+    protected boolean sendCreator(long creatorId) {
+        Payload payload = new Payload();
+        payload.setPayloadType(PayloadType.CREATOR);
+        payload.setClientId(creatorId);
+        return sendToClient(payload);
+    }
+
+    /**
+     * Sends one accepted session setting value.
+     *
+     * @param name  Constants.SETTING_EXTENDED or SETTING_COOLDOWN
+     * @param value the accepted value
+     * @return true if the local write completed
+     */
+    protected boolean sendSetting(String name, boolean value) {
+        return sendToClient(new BoolPayload(PayloadType.SETTING, Constants.DEFAULT_CLIENT_ID, value, name));
+    }
+
+    /**
+     * Unicast to one player: the option their pick cooldown blocks this round.
+     *
+     * @param blockedOption r/p/s/l/k, or null/empty when nothing is blocked
+     * @return true if the local write completed
+     */
+    protected boolean sendCooldown(String blockedOption) {
+        return sendText(PayloadType.COOLDOWN, blockedOption == null ? "" : blockedOption);
     }
 
     /** Builds a base Payload whose message carries simple text data. */

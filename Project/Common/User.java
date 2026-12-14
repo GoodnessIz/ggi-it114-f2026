@@ -18,6 +18,12 @@ public class User implements java.io.Serializable {
     private transient int points = 0;
     private transient String choice = null;       // "r", "p", "s"; "?" on clients = chosen but hidden
 
+    // ggi 12/08/2026 - Milestone 3 state. Also transient: it travels only in AWAY/CREATOR/COOLDOWN payloads.
+    // away is NOT cleared by resetGameState(): going away is the user's own status and outlives a session.
+    private transient boolean away = false;
+    private transient boolean creator = false;    // true for the session creator (first ready-check caller)
+    private transient String previousChoice = null; // last round's pick; drives the pick cooldown (server side)
+
     public User(long clientId, String clientName) {
         this.clientId = clientId;
         this.clientName = clientName;
@@ -77,12 +83,41 @@ public class User implements java.io.Serializable {
         return choice != null;
     }
 
-    /** This Clears all game state so the next session starts clean  */
+    /** True while this user has marked themselves away (kept in the session, skipped each round). */
+    public boolean isAway() {
+        return away;
+    }
+
+    public void setAway(boolean away) {
+        this.away = away;
+    }
+
+    /** True for the session creator, the only user allowed to change the session settings. */
+    public boolean isCreator() {
+        return creator;
+    }
+
+    public void setCreator(boolean creator) {
+        this.creator = creator;
+    }
+
+    /** The option this user picked last round (null if none); the cooldown blocks picking it again. */
+    public String getPreviousChoice() {
+        return previousChoice;
+    }
+
+    public void setPreviousChoice(String previousChoice) {
+        this.previousChoice = previousChoice;
+    }
+
+    /** This Clears all game state so the next session starts clean (away status is kept on purpose) */
     public void resetGameState() {
         ready = false;
         eliminated = false;
         points = 0;
         choice = null;
+        creator = false;
+        previousChoice = null;
     }
 
     @Override

@@ -330,26 +330,31 @@ public class GameServer {
                         .append(fullName(picks.get(p.getClientId()))).append(";");
             }
             lines.add(reveal.toString());
-            Map<Long, Integer> wins = new HashMap<>();
-            Map<Long, Integer> losses = new HashMap<>();
+            // who each player beat and who beat them, as "Name (Option)" text for the results line
+            Map<Long, List<String>> beat = new HashMap<>();
+            Map<Long, List<String>> lostTo = new HashMap<>();
             for (int i = 0; i < n; i++) {
                 for (int j = i + 1; j < n; j++) {
                     ServerThread x = ring.get(i);
                     ServerThread y = ring.get(j);
                     int result = compare(picks.get(x.getClientId()), picks.get(y.getClientId()));
+                    String xText = x.getDisplayName() + " (" + fullName(picks.get(x.getClientId())) + ")";
+                    String yText = y.getDisplayName() + " (" + fullName(picks.get(y.getClientId())) + ")";
                     if (result > 0) {
-                        wins.merge(x.getClientId(), 1, Integer::sum);
-                        losses.merge(y.getClientId(), 1, Integer::sum);
+                        beat.computeIfAbsent(x.getClientId(), k -> new ArrayList<>()).add(yText);
+                        lostTo.computeIfAbsent(y.getClientId(), k -> new ArrayList<>()).add(xText);
                     } else if (result < 0) {
-                        wins.merge(y.getClientId(), 1, Integer::sum);
-                        losses.merge(x.getClientId(), 1, Integer::sum);
+                        beat.computeIfAbsent(y.getClientId(), k -> new ArrayList<>()).add(xText);
+                        lostTo.computeIfAbsent(x.getClientId(), k -> new ArrayList<>()).add(yText);
                     }
                 }
             }
             for (ServerThread p : ring) {
                 long id = p.getClientId();
-                int w = wins.getOrDefault(id, 0);
-                int l = losses.getOrDefault(id, 0);
+                List<String> beatList = beat.getOrDefault(id, List.of());
+                List<String> lostList = lostTo.getOrDefault(id, List.of());
+                int w = beatList.size();
+                int l = lostList.size();
                 String outcome;
                 if (w > 0) {
                     earned.put(id, w);
@@ -361,8 +366,10 @@ public class GameServer {
                     knockedOut.add(id);
                     outcome += "; eliminated";
                 }
-                lines.add(String.format("%s (%s): beat %d, lost to %d -> %s",
-                        p.getDisplayName(), fullName(picks.get(id)), w, l, outcome));
+                lines.add(String.format("%s (%s) beat %s; lost to %s -> %s",
+                        p.getDisplayName(), fullName(picks.get(id)),
+                        beatList.isEmpty() ? "nobody" : String.join(", ", beatList),
+                        lostList.isEmpty() ? "nobody" : String.join(", ", lostList), outcome));
             }
             if (knockedOut.isEmpty()) {
                 lines.add("Stalemate - nobody is eliminated, everyone plays again");
