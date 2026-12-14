@@ -187,7 +187,25 @@ public class Server {
      */
     protected synchronized void handleMessage(ServerThread sender, String text) {
         String message = sender.getDisplayName() + ": " + text;
-        sendBroadcast(sender.getClientId(), message);
+        routeChat(sender, message);
+    }
+
+    /**
+     * ggi 12/08/2026 - Milestone 3 chat routing. While a session runs, a spectator's chat is
+     * multicast only to the other spectators, so it never reaches the active-player chat.
+     * Players' chat still goes to everyone (spectators may watch it).
+     *
+     * @param sender  the chatting connection
+     * @param message the already formatted display text
+     */
+    private void routeChat(ServerThread sender, String message) {
+        if (gameServer.isSpectator(sender)) {
+            String line = "[Spectators] " + message;
+            multicast(recipient -> gameServer.isSpectator(recipient),
+                    recipient -> recipient.sendMessage(sender.getClientId(), line));
+        } else {
+            sendBroadcast(sender.getClientId(), message);
+        }
     }
 
     /**
@@ -200,7 +218,7 @@ public class Server {
      */
     protected synchronized void handleReverseText(ServerThread sender, String text) {
         String message = sender.getDisplayName() + ": " + new StringBuilder(text).reverse();
-        sendBroadcast(sender.getClientId(), message);
+        routeChat(sender, message);
     }
 
     /**

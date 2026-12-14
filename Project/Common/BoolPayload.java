@@ -25,6 +25,18 @@ public class BoolPayload extends Payload {
         this.value = value;
     }
 
+    // ggi 12/08/2026 - Milestone 3: SETTING and AWAY reuse this class; the setting name rides in the message
+    /**
+     * @param type     SETTING
+     * @param clientId the user the change is about / who made it
+     * @param value    the flag's value
+     * @param name     the setting name (see Constants.SETTING_*)
+     */
+    public BoolPayload(PayloadType type, long clientId, boolean value, String name) {
+        this(type, clientId, value);
+        setMessage(name);
+    }
+
     public boolean isValue() {
         return value;
     }
